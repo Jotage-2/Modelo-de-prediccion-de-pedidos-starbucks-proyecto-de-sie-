@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Starbucks | Simulador de atención</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-inner">
+        <div class="brand">
+          <span class="logo">S</span>
+          <div>Starbucks <small>PROYECTO SIE · GRUPO 2</small>
+          </div>
+        </div>
+        <nav>
+          <a href="#simulador">Simulador</a>
+          <a href="#evaluacion">Evaluación</a>
+        </nav>
+        <span class="badge">Demostración académica</span>
+      </div>
+    </header>
+    <main>
+      <section class="hero" id="simulador">
+        <div>
+          <p class="eyebrow">CAPÍTULO 5 · DATA ANALYTICS</p>
+          <h1>Anticipar las demoras de un pedido.</h1>
+          <p class="lead">Simula un pedido de Starbucks para estimar el riesgo de que supere los seis minutos de atención. Explora cómo una regresión logística transforma información del pedido en una predicción.</p>
+        </div>
+        <div class="hero-metric">
+          <span>Pedidos analizados</span>
+          <strong>100 000</strong>
+          <span>2024–2025 · Datos simulados</span>
+        </div>
+      </section>
+      <section class="simulation-grid">
+        <div class="card form-card">
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">01 · ENTRADA</p>
+              <h2>Configura el pedido</h2>
+            </div>
+            <p>Datos conocidos al registrar un pedido.</p>
+          </div>
+          <form method="post" action="/#simulador" id="pedido-form">
+            <div class="fields">
+              {% for campo, lista in opciones.items() %}
+                <label>
+                  {{ nombres[campo] }}
+                  <select name="{{ campo }}"
+                          {% if campo == 'order_channel' %}id="canal"{% endif %}
+                          {% if campo == 'order_ahead' %}id="anticipado"{% endif %}>
+                    {% for valor, etiqueta in lista %}
+                      <option value="{{ valor }}" {% if valores.get(campo) == valor %}selected{% endif %}>
+                        {{ etiqueta }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                </label>
+              {% endfor %}
+
+              {% for campo, rango in limites.items() %}
+                <label>
+                  {{ nombres[campo] }}
+                  <input type="number" name="{{ campo }}" min="{{ rango[0] }}"
+                         max="{{ rango[1] }}" step="1"
+                         value="{{ valores.get(campo, '') }}" required>
+                </label>
+              {% endfor %}
+            </div>
+
+            <p class="note">El pedido anticipado solo está disponible para el aplicativo móvil.</p>
+            <button class="primary" type="submit">Calcular probabilidad</button>
+
+            {% if error %}
+              <p class="error" role="alert">{{ error }}</p>
+            {% endif %}
+          </form>
+        </div>
+      <div class="card outcome" aria-live="polite">
+        <p class="eyebrow">02 · PREDICCIÓN</p>
+        <h2>Riesgo de demora</h2>
+        {% if probabilidad is not none %}
+          <p class="big-risk">{{ '%.1f'|format(probabilidad * 100) }}<span>%</span>
+          </p>
+          <div class="risk-track" role="meter" aria-label="Probabilidad de demora" aria-valuenow="{{ probabilidad*100 }}" aria-valuemin="0" aria-valuemax="100">
+            <span style="width:{{ probabilidad*100 }}%">
+            </span>
+          </div>
+          <div class="status {% if probabilidad >= modelo.umbral %}alert{% endif %}">
+            {% if probabilidad >= modelo.umbral %}⚠ Alerta de pedido lento{% else %}✓ Sin alerta con este umbral{% endif %}
+          </div>
+          <p>Probabilidad estimada frente al umbral de decisión de {{ '%.0f'|format(modelo.umbral*100) }} %. Una alerta orienta el seguimiento del pedido.</p>
+        {% else %}
+          <p class="big-risk placeholder">—<span>%</span>
+          </p>
+          <div class="risk-track">
+            <span style="width:0%">
+            </span>
+          </div>
+          <p>Configura el pedido y pulsa <strong>Calcular probabilidad</strong> para ver una estimación.</p>
+        {% endif %}
+        <hr>
+        <p class="minor">La predicción no es una garantía ni representa un tiempo exacto. El modelo utiliza datos simulados y requiere validación real antes de uso operativo.</p>
+      </div>
+    </section>
+    <section id="evaluacion" class="evaluation">
+      <div class="section-title">
+        <div>
+          <p class="eyebrow">VALIDACIÓN · NOVIEMBRE Y DICIEMBRE 2025</p>
+          <h2>¿Qué tan bien funciona?</h2>
+        </div>
+        <p>Resultados de pedidos que el modelo no vio durante el entrenamiento.</p>
+      </div>
+      {% set m = modelo.evaluacion[-1] %}
+      <div class="metrics">
+        <article class="card">
+          <span>Pedidos de prueba</span>
+          <strong>{{ '{:,}'.format(modelo.total_prueba).replace(',', ' ') }}</strong>
+          <small>Pedidos posteriores</small>
+        </article>
+        <article class="card">
+          <span>Detección</span>
+          <strong>{{ '%.1f'|format(m['Detección']*100) }}%</strong>
+          <small>Lentos que recibieron una alerta</small>
+        </article>
+        <article class="card">
+          <span>Precisión</span>
+          <strong>{{ '%.1f'|format(m['Precisión']*100) }}%</strong>
+          <small>Alertas que fueron demoras reales</small>
+        </article>
+        <article class="card">
+          <span>AUC ROC</span>
+          <strong>{{ '%.3f'|format(m['AUC ROC']) }}</strong>
+          <small>Capacidad de ordenar el riesgo</small>
+        </article>
+      </div>
+      <div class="charts">
+        <article class="card">
+          <h3>Aciertos y errores</h3>
+          <img src="{{ url_for('static', filename='matriz_prediccion.png') }}" alt="Matriz de confusión del modelo; 5498 no lentos acertados, 1296 falsas alarmas, 364 lentos omitidos y 1001 lentos detectados.">
+        </article>
+        <article class="card">
+          <h3>Riesgo por canal</h3>
+          <img src="{{ url_for('static', filename='riesgo_por_canal.png') }}" alt="Comparación de la proporción observada de pedidos lentos y el riesgo promedio estimado por canal.">
+        </article>
+      </div>
+      <article class="card compare">
+        <h3>Comparación con referencias</h3>
+        <p>El modelo aporta una ligera mejora en AUC, pero en la prueba ambos métodos detectaron la misma cantidad de pedidos lentos.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Modelo</th>
+                <th>AUC ROC</th>
+                <th>Brier</th>
+                <th>F1</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for fila in modelo.evaluacion %}
+                <tr>
+                  <td>{{ fila.Modelo }}</td>
+                  <td>{{ '%.3f'|format(fila['AUC ROC']) }}</td>
+                  <td>{{ '%.3f'|format(fila.Brier) }}</td>
+                  <td>{{ '%.3f'|format(fila.F1) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="minor">La tasa general es una referencia sin información del pedido; la segunda conoce solo el canal. Brier mide error de las probabilidades (menor es mejor).</p>
+      </article>
+    </section>
+    <section class="method">
+      <div>
+        <p class="eyebrow">METODOLOGÍA</p>
+        <h2>De los datos a la decisión</h2>
+      </div>
+      <ol>
+        <li>
+          <strong>Entrenar</strong>
+          <p>87 517 pedidos anteriores a octubre de 2025 para aprender relaciones.</p>
+        </li>
+        <li>
+          <strong>Validar</strong>
+          <p>4 324 pedidos de octubre para elegir el umbral usando F1.</p>
+        </li>
+        <li>
+          <strong>Comprobar</strong>
+          <p>8 159 pedidos posteriores para medir el rendimiento del modelo.</p>
+        </li>
+      </ol>
+    </section>
+  </main>
+  <footer>Universidad de Lima · Sistemas de Inteligencia Empresarial · 2026<br>Proyecto académico independiente. Datos simulados de Kaggle.</footer>
+  <script>
+    const canal = document.getElementById('canal');
+    const anticipado = document.getElementById('anticipado');
+
+    // En los datos, solo la aplicación móvil permite pedidos anticipados.
+    function actualizar() {
+      const permitido = canal.value === 'Mobile App';
+
+      for (const opcion of anticipado.options) {
+        if (opcion.value === 'True') {
+          opcion.disabled = !permitido;
+        }
+      }
+
+      if (!permitido) {
+        anticipado.value = 'False';
+      }
+    }
+
+    canal.addEventListener('change', actualizar);
+    actualizar();
+  </script>
+</body>
+</html>
